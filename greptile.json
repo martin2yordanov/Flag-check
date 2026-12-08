@@ -1,0 +1,15 @@
+{
+  "strictness": 2,
+  "commentTypes": ["logic", "syntax"],
+  "triggerOnUpdates": true,
+  "statusCheck": true,
+  "ignorePatterns": "package-lock.json\nyarn.lock\npnpm-lock.yaml\n**/*.lock\ndist/**\nbuild/**\n.next/**\n*.min.js\n*.png\n*.jpg\n*.svg",
+  "instructions": "Prefer few, high-confidence findings over many. Do not comment on style, naming or formatting. Read CLAUDE.md first if the repository has one.",
+  "rules": [
+    {
+      "id": "no-secrets",
+      "rule": "No API keys, tokens, passwords or private keys in code, config or tests.",
+      "severity": "high"
+    }
+  ]
+}
