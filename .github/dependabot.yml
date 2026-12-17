@@ -1,0 +1,17 @@
+# Dependabot: weekly dependency updates and security fixes.
+# Minor and patch updates come as one grouped PR; a major version gets its own PR,
+# because that is the kind that can break the app and should be read before merging.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories:
+      - "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Sofia
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
