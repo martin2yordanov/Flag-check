@@ -2,7 +2,20 @@ node_modules
 dist
 .DS_Store
 .vscode
-.env
-.env.local
 *.log
 .vercel
+
+# Secrets and signing material — never in git (this repository is public)
+.env
+.env.*
+!.env.example
+*.p8
+*.p12
+*.pem
+*.key
+*.jks
+*.keystore
+keystore.properties
+google-services.json
+GoogleService-Info.plist
+*.mobileprovision

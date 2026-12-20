@@ -25,4 +25,23 @@ npm install
 npm run dev
 ```
 
-Data: localStorage. API key (optional, for AI tab): stored locally, sent only to api.anthropic.com.
+Data: one row per signed-in user in Neon Postgres (through `/api/data`), with a copy in localStorage.
+The optional Groq API key for the AI tab is the user's own; it is kept with their data and used for
+requests made straight from the browser to api.groq.com.
+
+## Checks
+
+```bash
+npm run check      # lint + unit tests + build
+```
+
+## Smoke check after a deploy
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" https://flag-check-five.vercel.app/            # 200
+curl -s -o /dev/null -w "%{http_code}\n" https://flag-check-five.vercel.app/api/data    # 401 (not 500/503)
+curl -s -o /dev/null -w "%{http_code}\n" -X DELETE https://flag-check-five.vercel.app/api/data  # 405
+curl -sI https://flag-check-five.vercel.app/ | grep -i x-frame-options                   # DENY
+```
+
+See `CLAUDE.md` for the project rules and `WHAT-IS-LEFT.md` for what remains.
