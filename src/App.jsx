@@ -27,29 +27,44 @@ import {
   BookOpen, GitCompare, Check, AlertTriangle, TrendingUp, TrendingDown,
   Loader2, CloudOff, CloudCheck, Download, Upload, Trash2, Star, ArrowUpDown, Ban, Copy, Eye, EyeOff, Database, HelpCircle, Palette,
 } from 'lucide-react'
+import {
+  DEFAULT_GREEN,
+  DEFAULT_RED,
+  uid,
+  today,
+  LISTS,
+  CATEGORIES,
+  CATEGORY_IDS,
+  DEFAULT_CATEGORY,
+  newItem,
+  makeItems,
+  makeProfile,
+  normalizeItem,
+  normalizeState,
+  defaultState,
+  itemScore,
+  itemMax,
+  SPECIAL_MULT,
+  itemPoints,
+  itemPointsMax,
+  byWeightDesc,
+  computeStats,
+  RED_ALERT_PCT,
+  VERDICT_BANDS,
+  trendFor,
+  verdictFor,
+} from './lib/model.js'
+import { withDeadline, fetchWithDeadline, sameData, TOKEN_DEADLINE_MS } from './lib/sync.js'
 import './App.css'
 
 // Injected by vite.config.js at build time; bumps on every push (git commit count).
 const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '3.2.0'
 
-const DEFAULT_GREEN = []
-const DEFAULT_RED = []
 
 const STORAGE_KEY_PREFIX = 'flag-check-v3'
 const LEGACY_STORAGE_KEY = 'flag-check-v3'
 const storageKey = (userId) => userId ? `${STORAGE_KEY_PREFIX}:${userId}` : STORAGE_KEY_PREFIX
-const uid = () => `${Date.now()}-${Math.random().toString(36).slice(2,8)}`
-const today = () => new Date().toISOString().slice(0,10)
 
-const LISTS = ['green', 'red', 'musthaves', 'dealbreakers']
-const CATEGORIES = [
-  { id: 'sex', label: 'Секс', color: '#ff5d8f', icon: '🔥' },
-  { id: 'eq', label: 'Емоционална интелигентност', color: '#579bfc', icon: '🧠' },
-  { id: 'qualities', label: 'Качества', color: '#00c875', icon: '⭐' },
-  { id: 'personal', label: 'Личен живот', color: '#a25ddc', icon: '🏠' },
-]
-const CATEGORY_IDS = CATEGORIES.map(c => c.id)
-const DEFAULT_CATEGORY = 'personal'
 
 // Curated suggestion library with gendered Bulgarian wording: f = evaluating a
 // woman, m = evaluating a man. Picked via the user's onboarding choice.
@@ -174,73 +189,6 @@ const loadColOrder = () => {
   return TABLE_COL_IDS
 }
 const saveColOrder = (o) => { try { localStorage.setItem(COL_ORDER_KEY, JSON.stringify(o)) } catch {} }
-const newItem = (text) => ({
-  id: uid(), text, rating: 0, weight: 2, category: DEFAULT_CATEGORY, note: '', ratedAt: null,
-})
-const makeItems = (texts) => texts.map(newItem)
-
-const makeProfile = (name) => ({
-  id: uid(), name, createdAt: Date.now(),
-  green: makeItems(DEFAULT_GREEN),
-  red: makeItems(DEFAULT_RED),
-  musthaves: [],
-  dealbreakers: [],
-  history: [],
-  journal: [],
-})
-
-const normalizeItem = (i) => {
-  const rating = typeof i.rating === 'number'
-    ? i.rating
-    : (i.checked ? 3 : 0)
-  const ratedAt = i.ratedAt ?? i.checkedAt ?? null
-  // Per-item numeric weight 1-3 is the only importance signal now.
-  // Clamp legacy values (old 1-5 scale) into the new 1-3 range so prior data keeps its high-importance intent.
-  const weight = typeof i.weight === 'number' ? Math.min(3, Math.max(1, Math.round(i.weight))) : 2
-  const category = CATEGORY_IDS.includes(i.category) ? i.category : DEFAULT_CATEGORY
-  return {
-    note: '',
-    ...i,
-    rating,
-    ratedAt,
-    weight,
-    category,
-  }
-}
-
-function normalizeState(p) {
-  if (!p || !p.profiles?.length) return null
-  p.profiles.forEach((pr, idx) => {
-    pr.name = (pr.name && pr.name.trim()) ? pr.name : `Профил ${idx + 1}`
-    pr.green = (pr.green || []).map(normalizeItem)
-    pr.red = (pr.red || []).map(normalizeItem)
-    pr.musthaves = (pr.musthaves || []).map(normalizeItem)
-    pr.dealbreakers = (pr.dealbreakers || []).map(normalizeItem)
-    // Migrate legacy red items flagged dealbreaker:true into the dealbreakers list.
-    const legacyDB = pr.red.filter(i => i.dealbreaker)
-    if (legacyDB.length) {
-      pr.red = pr.red.filter(i => !i.dealbreaker)
-      pr.dealbreakers = [...pr.dealbreakers, ...legacyDB.map(({ dealbreaker, ...rest }) => rest)]
-    }
-    pr.journal = pr.journal || []
-  })
-  p.streak = p.streak || { count: 0, lastDay: null }
-  p.apiKey = p.apiKey || ''
-  p.compareIds = p.compareIds || []
-  p.gender = (p.gender === 'male' || p.gender === 'female') ? p.gender : 'female'
-  // Existing users (already have any flags/history) skip onboarding.
-  if (typeof p.onboarded !== 'boolean') {
-    p.onboarded = p.profiles.some(pr =>
-      (pr.green?.length || pr.red?.length || pr.musthaves?.length || pr.dealbreakers?.length || pr.history?.length))
-  }
-  if (typeof p.tourSeen !== 'boolean') p.tourSeen = false
-  return p
-}
-
-function defaultState() {
-  const def = makeProfile('Профил 1')
-  return { profiles: [def], activeId: def.id, streak: { count: 0, lastDay: null }, apiKey: '', compareIds: [], gender: 'female', onboarded: false, tourSeen: false }
-}
 
 function loadLocal(userId) {
   // Prefer user-namespaced key; fall back to legacy unscoped key once for migration.
@@ -261,114 +209,6 @@ function loadLocal(userId) {
   return defaultState()
 }
 
-// Each flag contributes rating × per-item weight (1-3).
-const itemScore = (i) => i.rating * (i.weight || 2)
-const itemMax = (i) => 5 * (i.weight || 2)
-// Must-haves and dealbreakers are higher-stakes criteria, so their weight counts
-// for 1.5× in the green/red point ratio (decision-theory: critical criteria carry
-// more weight in the compensatory part, on top of the dealbreaker gate).
-const SPECIAL_MULT = 1.5
-const itemPoints = (i, special) => itemScore(i) * (special ? SPECIAL_MULT : 1)
-const itemPointsMax = (i, special) => itemMax(i) * (special ? SPECIAL_MULT : 1)
-
-// Stable sort by weight desc (3 on top → 1 at bottom); equal weights keep their
-// manual (array) order, so manual reordering within a weight group is preserved.
-const byWeightDesc = (items) => [...items].sort((a, b) => (b.weight || 2) - (a.weight || 2))
-
-function computeStats(profile) {
-  const g = [...(profile.green || []).map(i => ({ ...i, _sp: false })), ...(profile.musthaves || []).map(i => ({ ...i, _sp: true }))]
-  const r = [...(profile.red || []).map(i => ({ ...i, _sp: false })), ...(profile.dealbreakers || []).map(i => ({ ...i, _sp: true }))]
-  const gMax = g.reduce((s,i)=>s + itemPointsMax(i, i._sp), 0) || 1
-  const gScore = g.reduce((s,i)=>s + itemPoints(i, i._sp), 0)
-  const rMax = r.reduce((s,i)=>s + itemPointsMax(i, i._sp), 0) || 1
-  const rScore = r.reduce((s,i)=>s + itemPoints(i, i._sp), 0)
-  const greenPct = Math.round((gScore / gMax) * 100)
-  const redPct = Math.round((rScore / rMax) * 100)
-
-  // Compatibility - count ONLY rated flags (rating > 0); unrated/empty flags
-  // are excluded from the equation. Blends:
-  //   (a) intensityShare = green weighted points / (green + red points)  [70%]
-  //   (b) countShare     = # rated green flags / (rated green + red)     [30%]
-  // then applies a Bayesian shrinkage toward neutral 0.5 (IMDb/Evan-Miller style)
-  // so a couple of rated flags don't produce an overconfident score.
-  const ratedG = g.filter(i => i.rating > 0)
-  const ratedR = r.filter(i => i.rating > 0)
-  const nG = ratedG.length, nR = ratedR.length, n = nG + nR
-  const countShare = (nG + nR) > 0 ? nG / (nG + nR) : 0.5
-  // Core: log-odds (Bradley–Terry) curve on weighted points, anchored to
-  // Gottman's 5:1 positivity ratio research — G:R of 5:1 ≈ 86%, 1:1 = 50%,
-  // 2:1 ≈ 69%. The "nobody is perfect" prior adds 8% virtual red points, so
-  // even an all-green profile tops out around ~94% (100% doesn't exist).
-  const K = 1.15
-  const Geff = gScore
-  const Reff = rScore + 0.05 * gScore + 0.5
-  const core = Geff > 0 ? Math.pow(Geff, K) / (Math.pow(Geff, K) + Math.pow(Reff, K)) : 0.5
-  const blended = 0.85 * core + 0.15 * countShare
-  const PRIOR_STRENGTH = 3 // "virtual" neutral flags; mild pull to 50% on thin data
-  const shrunk = (n * blended + PRIOR_STRENGTH * 0.5) / (n + PRIOR_STRENGTH)
-  // Optimism / benefit-of-the-doubt: a gentle concave lift so the mid-range
-  // reads more favourably (people tend to under-rate). Lifts 0.50→0.55,
-  // 0.40→0.45; leaves the extremes (0 and 1) untouched.
-  const optimistic = Math.pow(shrunk, 0.86)
-  const compatRaw = Math.max(0, Math.min(100, Math.round(optimistic * 100)))
-
-  // Gates affect the number softly: penalties are mild, diminishing and bounded.
-  const triggeredDealbreakers = (profile.dealbreakers || []).filter(i => i.rating > 0).map(i => i.text)
-  const unmetMusthaves = (profile.musthaves || []).filter(i => i.rating === 0).map(i => i.text)
-  // Only TRIGGERED dealbreakers reduce the score, gently and bounded: ×0.93 each,
-  // never below ×0.78 total. Unmet must-haves are NOT penalised (rating 0 just
-  // means "not evaluated yet") — they stay an informational warning only.
-  const dbFactor = Math.max(0.78, Math.pow(0.93, triggeredDealbreakers.length))
-  const gateFactor = dbFactor
-  const compat = Math.max(0, Math.min(100, Math.round(optimistic * gateFactor * 100)))
-  const confidence = Math.round((n / (n + PRIOR_STRENGTH)) * 100)
-  const gCount = nG, rCount = nR
-  const intensityShare = core
-
-  // Per-category green share among rated flags - exposes where it's strong/weak.
-  const categoryScores = CATEGORIES.map(cat => {
-    const cg = ratedG.filter(i => i.category === cat.id).reduce((s,i)=>s + itemPoints(i, i._sp), 0)
-    const cr = ratedR.filter(i => i.category === cat.id).reduce((s,i)=>s + itemPoints(i, i._sp), 0)
-    const rated = ratedG.filter(i => i.category === cat.id).length + ratedR.filter(i => i.category === cat.id).length
-    return { ...cat, share: (cg + cr) > 0 ? Math.round((cg / (cg + cr)) * 100) : null, rated }
-  })
-
-  return {
-    greenChecked: g.filter(i=>i.rating > 0).length, greenTotal: g.length,
-    redChecked: r.filter(i=>i.rating > 0).length, redTotal: r.length,
-    greenPct, redPct, compat, compatRaw, gateFactor, confidence, ratedCount: n,
-    triggeredDealbreakers, unmetMusthaves, categoryScores,
-    intensityShare: Math.round(intensityShare * 100), countShare: Math.round(countShare * 100),
-    gCount, rCount,
-    // Weighted-point breakdown so the compatibility number is transparent (rounded for display).
-    gScore: Math.round(gScore), gMax: Math.round(gMax), rScore: Math.round(rScore), rMax: Math.round(rMax),
-  }
-}
-
-// Verdict thresholds, surfaced in the UI legend so the bands aren't magic numbers.
-const RED_ALERT_PCT = 40
-const VERDICT_BANDS = [
-  { min: 70, key: 'v70', cls: 'verdict-green' },
-  { min: 50, key: 'v50', cls: 'verdict-yellow' },
-  { min: 30, key: 'v30', cls: 'verdict-yellow' },
-  { min: 0,  key: 'v0', cls: 'verdict-red' },
-]
-
-function trendFor(profile) {
-  const h = profile.history || []
-  if (h.length < 2) return null
-  const last = h[h.length - 1].compat
-  const prev = h[h.length - 2].compat
-  const d = last - prev
-  if (Math.abs(d) < 3) return null
-  return d > 0 ? { dir: 'up', d } : { dir: 'down', d }
-}
-
-function verdictFor(compat, redPct, t) {
-  if (redPct >= RED_ALERT_PCT) return { text: t('vRun'), cls: 'verdict-red' }
-  const b = VERDICT_BANDS.find(b => compat >= b.min) || VERDICT_BANDS[VERDICT_BANDS.length - 1]
-  return { text: t(b.key), cls: b.cls }
-}
 
 export default function App() {
   return (
@@ -514,6 +354,22 @@ function Tour({ steps, onClose }) {
   )
 }
 
+// One authenticated call to /api/data. Both waits are bounded: getToken() can stay
+// pending while Clerk settles and fetch() has no timeout of its own, and a sync
+// that never settles would never show "error" either.
+async function apiData(getToken, options = {}) {
+  const token = await withDeadline(getToken(), TOKEN_DEADLINE_MS, 'getToken')
+  if (!token) throw new Error('no session token')
+  return fetchWithDeadline('/api/data', {
+    ...options,
+    headers: { ...(options.headers || {}), Authorization: `Bearer ${token}` },
+  })
+}
+
+// What two copies of the state are compared on. The streak and the open profile
+// change just by opening the app, so they are not a reason to ask the user anything.
+const comparable = ({ streak, activeId, ...rest }) => rest
+
 function FlagCheckApp() {
   const { userId, getToken, isLoaded: authLoaded } = useAuth()
   const { user } = useUser()
@@ -545,6 +401,7 @@ function FlagCheckApp() {
   const hydratedRef = useRef(false)
   const saveTimerRef = useRef(null)
   const serverUpdatedAtRef = useRef(null) // last updated_at we've successfully synced with the server
+  const pullFailedRef = useRef(false) // the first load never reached the server: look before the first save
 
   // Initial pull from server on auth ready.
   useEffect(() => {
@@ -553,11 +410,11 @@ function FlagCheckApp() {
     ;(async () => {
       setSyncStatus('loading')
       try {
-        const token = await getToken()
-        const res = await fetch('/api/data', { headers: { Authorization: `Bearer ${token}` } })
+        const res = await apiData(getToken)
         if (!res.ok) throw new Error(`GET /api/data ${res.status}`)
         const body = await res.json()
         if (cancelled) return
+        pullFailedRef.current = false
         if (body.data && typeof body.data === 'object' && Array.isArray(body.data.profiles)) {
           const norm = normalizeState(body.data) || defaultState()
           setState(norm)
@@ -568,6 +425,8 @@ function FlagCheckApp() {
         setLastSavedAt(Date.now())
       } catch (e) {
         console.warn('Initial sync failed; using local cache.', e)
+        if (cancelled) return
+        pullFailedRef.current = true
         hydratedRef.current = true
         setSyncStatus('error')
       }
@@ -585,10 +444,28 @@ function FlagCheckApp() {
     saveTimerRef.current = setTimeout(async () => {
       setSyncStatus('saving')
       try {
-        const token = await getToken()
-        const res = await fetch('/api/data', {
+        if (pullFailedRef.current) {
+          // The first load never reached the server, so this device does not know
+          // what is stored there. Saving now would replace it with a local copy that
+          // may be older (another phone edited since) — so look first, and let the
+          // user choose when the two really differ.
+          const pull = await apiData(getToken)
+          if (!pull.ok) throw new Error(`GET /api/data ${pull.status}`)
+          const remote = await pull.json()
+          pullFailedRef.current = false
+          serverUpdatedAtRef.current = remote.updated_at ?? null
+          if (remote.data && typeof remote.data === 'object' && Array.isArray(remote.data.profiles)) {
+            const remoteNorm = normalizeState(JSON.parse(JSON.stringify(remote.data)))
+            if (remoteNorm && !sameData(comparable(remoteNorm), comparable(state))) {
+              setConflict({ data: remote.data, updated_at: remote.updated_at ?? null })
+              setSyncStatus('conflict')
+              return
+            }
+          }
+        }
+        const res = await apiData(getToken, {
           method: 'PUT',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ data: state, baseUpdatedAt: serverUpdatedAtRef.current }),
         })
         if (res.status === 409) {
@@ -827,10 +704,9 @@ function FlagCheckApp() {
     if (!conflict) return
     setSyncStatus('saving')
     try {
-      const token = await getToken()
-      const res = await fetch('/api/data', {
+      const res = await apiData(getToken, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ data: state, force: true }),
       })
       if (!res.ok) throw new Error(`PUT /api/data ${res.status}`)
@@ -1033,7 +909,7 @@ Output exactly this structure in Bulgarian:
             {exporting ? <Loader2 size={16} className="spin" /> : <FileDown size={16} />}
           </button>
           <button className="btn-ghost" onClick={() => setModal({ type: 'data' })} title="Архив (JSON)" aria-label="Архив (JSON)"><Database size={16} /></button>
-          <input ref={importInputRef} type="file" accept="application/json,.json" onChange={importJson} style={{ display: 'none' }} />
+          <input ref={importInputRef} type="file" accept="application/json,.json" onChange={importJson} style={{ display: 'none' }} aria-label="Импорт на архив (JSON)" tabIndex={-1} />
           <button className="btn-ghost" onClick={snapshot} title="Запис на текущ резултат" aria-label="Запис"><Save size={16} /></button>
           <UserButton afterSignOutUrl="/" />
         </div>
@@ -1086,6 +962,7 @@ Output exactly this structure in Bulgarian:
               <input
                 key={p.id}
                 className="profile-edit"
+                aria-label="Име на профила"
                 autoFocus
                 value={profileDraft}
                 onChange={e => setProfileDraft(e.target.value)}
@@ -1255,11 +1132,12 @@ Output exactly this structure in Bulgarian:
           </div>
           <div className="journal-add">
             <textarea
+              aria-label="Нов запис в дневника"
               placeholder="Какво се случи днес? (среща, разговор, наблюдение…)"
               value={journalText}
               onChange={e => setJournalText(e.target.value)}
             />
-            <button className="add-btn add-btn-green" onClick={addJournal}>+</button>
+            <button className="add-btn add-btn-green" onClick={addJournal} aria-label="Добави запис в дневника">+</button>
           </div>
           {(active.journal?.length || 0) === 0
             ? <div className="empty">Все още няма записи. Записвай срещи, разговори, наблюдения.</div>
@@ -1294,11 +1172,11 @@ Output exactly this structure in Bulgarian:
           <section className="card">
             <div className="card-title">Сравни профили</div>
             <div className="compare-select-row">
-              <select className="cell-select compare-select" value={aId} onChange={e => setCompareSlot(0, e.target.value)}>
+              <select className="cell-select compare-select" aria-label="Първи профил за сравнение" value={aId} onChange={e => setCompareSlot(0, e.target.value)}>
                 {state.profiles.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
               <span className="compare-vs">срещу</span>
-              <select className="cell-select compare-select" value={bId} onChange={e => setCompareSlot(1, e.target.value)}>
+              <select className="cell-select compare-select" aria-label="Втори профил за сравнение" value={bId} onChange={e => setCompareSlot(1, e.target.value)}>
                 {state.profiles.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
             </div>
@@ -1340,12 +1218,12 @@ Output exactly this structure in Bulgarian:
 
       {modal && (
         <div className="modal-bg" onClick={() => setModal(null)}>
-          <div className="modal" onClick={e => e.stopPropagation()}>
+          <div className="modal" role="dialog" aria-modal="true" onClick={e => e.stopPropagation()}>
             {modal.type === 'newProfile' && (
               <Fragment>
                 <h3>Нов профил</h3>
                 <input
-                  type="text" placeholder="Име…" value={modalInput}
+                  type="text" placeholder="Име…" aria-label="Име на профила" value={modalInput}
                   onChange={e => setModalInput(e.target.value)}
                   autoFocus
                   onKeyDown={e => { if (e.key === 'Enter') confirmModal() }}
@@ -1359,7 +1237,7 @@ Output exactly this structure in Bulgarian:
                   Безплатен ключ от console.groq.com. Запазва се само в твоя профил и се ползва за директни заявки към Groq от браузъра.
                 </div>
                 <input
-                  type="password" placeholder="gsk_…" value={modalInput}
+                  type="password" placeholder="gsk_…" aria-label="Groq API ключ" autoComplete="off" value={modalInput}
                   onChange={e => setModalInput(e.target.value)}
                   autoFocus
                   onKeyDown={e => { if (e.key === 'Enter') confirmModal() }}
@@ -1452,7 +1330,7 @@ Output exactly this structure in Bulgarian:
                   Името се вижда само от теб и се запазва между устройства.
                 </div>
                 <input
-                  type="text" placeholder="Ново име…" value={modalInput}
+                  type="text" placeholder="Ново име…" aria-label="Ново име на профила" value={modalInput}
                   onChange={e => setModalInput(e.target.value)}
                   autoFocus
                   onKeyDown={e => { if (e.key === 'Enter') confirmModal() }}
@@ -1592,7 +1470,7 @@ function BoardSide({ accent, which, bannerZone, columnTitle, bannerTitle, banner
         ))}
         <div className="add-row" data-tour={accent === 'green' ? 'green-add' : 'red-add'}>
           <input
-            type="text" placeholder={t('addPlaceholder')} value={newValue}
+            type="text" placeholder={t('addPlaceholder')} aria-label={t('addPlaceholder')} value={newValue}
             onChange={e => setNewValue(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter') onAdd() }}
           />
@@ -1721,7 +1599,7 @@ function SortableRow({ item, accent, which, special, onRate, onRemove, onUpdate,
           <div className="row-main">
             {editing ? (
               <input
-                className="row-edit" autoFocus value={draft}
+                className="row-edit" aria-label="Текст на флага" autoFocus value={draft}
                 onChange={e => setDraft(e.target.value)}
                 onBlur={commitName}
                 onKeyDown={e => {
@@ -2026,7 +1904,7 @@ function FlagsTable({ profile, onUpdate, onRate, onRemove }) {
       label: 'Флаг', sortKey: 'name',
       cell: (item) => (
         <td key="name">
-          <input className="cell-input flag-name-input" type="text" value={item.text} onChange={e => onUpdate(item.id, { text: e.target.value })} />
+          <input className="cell-input flag-name-input" type="text" aria-label="Текст на флага" value={item.text} onChange={e => onUpdate(item.id, { text: e.target.value })} />
         </td>
       ),
     },
@@ -2047,7 +1925,7 @@ function FlagsTable({ profile, onUpdate, onRate, onRemove }) {
       label: 'Бележки',
       cell: (item) => (
         <td className="td-note" key="note">
-          <input className="cell-input note-inline" type="text" placeholder="-" value={item.note || ''} onChange={e => onUpdate(item.id, { note: e.target.value })} />
+          <input className="cell-input note-inline" type="text" placeholder="-" aria-label="Бележка" value={item.note || ''} onChange={e => onUpdate(item.id, { note: e.target.value })} />
         </td>
       ),
     },
