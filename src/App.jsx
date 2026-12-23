@@ -53,7 +53,10 @@ import {
   VERDICT_BANDS,
   trendFor,
   verdictFor,
+  backupOf,
+  restoreBackup,
 } from './lib/model.js'
+import { loadLocal, saveLocal } from './lib/localStore.js'
 import { withDeadline, fetchWithDeadline, sameData, TOKEN_DEADLINE_MS } from './lib/sync.js'
 import './App.css'
 
@@ -61,9 +64,6 @@ import './App.css'
 const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '3.2.0'
 
 
-const STORAGE_KEY_PREFIX = 'flag-check-v3'
-const LEGACY_STORAGE_KEY = 'flag-check-v3'
-const storageKey = (userId) => userId ? `${STORAGE_KEY_PREFIX}:${userId}` : STORAGE_KEY_PREFIX
 
 
 // Curated suggestion library with gendered Bulgarian wording: f = evaluating a
@@ -189,26 +189,6 @@ const loadColOrder = () => {
   return TABLE_COL_IDS
 }
 const saveColOrder = (o) => { try { localStorage.setItem(COL_ORDER_KEY, JSON.stringify(o)) } catch {} }
-
-function loadLocal(userId) {
-  // Prefer user-namespaced key; fall back to legacy unscoped key once for migration.
-  try {
-    const ns = localStorage.getItem(storageKey(userId))
-    if (ns) {
-      const p = normalizeState(JSON.parse(ns))
-      if (p) return p
-    }
-    if (userId) {
-      const legacy = localStorage.getItem(LEGACY_STORAGE_KEY)
-      if (legacy) {
-        const p = normalizeState(JSON.parse(legacy))
-        if (p) return p
-      }
-    }
-  } catch {}
-  return defaultState()
-}
-
 
 export default function App() {
   return (
@@ -436,7 +416,7 @@ function FlagCheckApp() {
 
   // Persist locally + debounced PUT to server.
   useEffect(() => {
-    try { localStorage.setItem(storageKey(userId), JSON.stringify(state)) } catch {}
+    saveLocal(userId, state)
     if (!hydratedRef.current || !userId) return
     // Don't auto-save over an unresolved conflict; wait for the user to choose.
     if (conflict) return
@@ -743,7 +723,7 @@ function FlagCheckApp() {
 
   // Raw JSON backup: export the full state, and import (with confirmation) to restore.
   const exportJson = () => {
-    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' })
+    const blob = new Blob([JSON.stringify(backupOf(state), null, 2)], { type: 'application/json' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
@@ -761,7 +741,7 @@ function FlagCheckApp() {
     reader.onload = () => {
       let norm
       try {
-        norm = normalizeState(JSON.parse(reader.result))
+        norm = restoreBackup(JSON.parse(reader.result), state)
       } catch {
         alert('Неуспешно четене на файла. Очаква се JSON архив от Flag Check.')
         return

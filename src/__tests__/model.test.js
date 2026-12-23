@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  computeStats, defaultState, normalizeItem, normalizeState, trendFor, verdictFor, RED_ALERT_PCT,
+  backupOf, restoreBackup, computeStats, defaultState, normalizeItem, normalizeState, trendFor, verdictFor, RED_ALERT_PCT,
 } from '../lib/model.js'
 
 const flag = (over = {}) => ({ id: 'f' + Math.random(), text: 'x', rating: 0, weight: 2, category: 'personal', note: '', ratedAt: null, ...over })
@@ -159,5 +159,22 @@ describe('verdict and trend', () => {
     expect(trendFor(profile({ history: [{ t: 1, compat: 50 }, { t: 2, compat: 52 }] }))).toBeNull()
     expect(trendFor(profile({ history: [{ t: 1, compat: 50 }, { t: 2, compat: 60 }] }))).toEqual({ dir: 'up', d: 10 })
     expect(trendFor(profile({ history: [{ t: 1, compat: 60 }, { t: 2, compat: 50 }] }))).toEqual({ dir: 'down', d: -10 })
+  })
+})
+
+describe('backup file', () => {
+  it('does not carry the AI key', () => {
+    const state = normalizeState({ profiles: [profile()], apiKey: 'test-key' })
+    const file = JSON.stringify(backupOf(state))
+    expect(file).not.toContain('test-key')
+    expect(file).not.toContain('apiKey')
+    expect(state.apiKey).toBe('test-key')
+  })
+
+  it('restores the profiles and keeps the key already on this account', () => {
+    const file = { profiles: [profile({ name: 'B' })], apiKey: 'from-the-file' }
+    expect(restoreBackup(file, { apiKey: 'mine' })).toMatchObject({ apiKey: 'mine', profiles: [{ name: 'B' }] })
+    expect(restoreBackup(file, { apiKey: '' }).apiKey).toBe('')
+    expect(restoreBackup({ profiles: [] }, { apiKey: 'mine' })).toBeNull()
   })
 })
