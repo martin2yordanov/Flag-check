@@ -111,6 +111,18 @@ export function normalizeState(p) {
   return p
 }
 
+// A backup file gets mailed and shared; the AI key stays out of it. On the way in
+// the key on this account is kept whatever the file says: a file from someone else
+// must not decide which AI account these notes are sent to.
+export function backupOf(state) {
+  const { apiKey: _apiKey, ...rest } = state
+  return rest
+}
+export function restoreBackup(raw, current) {
+  const norm = normalizeState(raw)
+  return norm && { ...norm, apiKey: current?.apiKey || '' }
+}
+
 export function defaultState() {
   const def = makeProfile('Профил 1')
   return { profiles: [def], activeId: def.id, streak: { count: 0, lastDay: null }, apiKey: '', compareIds: [], gender: 'female', onboarded: false, tourSeen: false }

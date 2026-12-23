@@ -19,6 +19,7 @@ Always in Bulgarian, and briefly.
 
 - `src/App.jsx` — the whole UI (one large file). `src/lib/model.js` — the pure
   data model: repairing stored/imported state and the compatibility score.
+  `src/lib/localStore.js` — the copy in this browser.
   `src/lib/sync.js` — deadlines and state comparison. `src/ErrorBoundary.jsx`.
 - `api/data.js` — the only route: `GET`/`PUT /api/data`, Clerk session required.
   `api/_lib/guard.js` — body validation, size caps, allowed token origins, rate
@@ -63,6 +64,8 @@ free option; if there is none, say so plainly instead of suggesting a purchase.
   wrong type from an import file used to throw during render, and because state
   is saved and synced at once, one bad import blanked the account on every
   device. Anything new added to the state needs a line there and a test.
+- **The AI key never travels in a backup file** (`backupOf`, `restoreBackup`): it is
+  left out on export, and an import keeps the key already on the account.
 - **Never save before knowing what the server holds.** If the first load fails,
   the next save pulls first and shows the conflict banner when the copies
   differ; a blind `PUT` with no `baseUpdatedAt` overwrote a newer copy from
