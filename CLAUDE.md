@@ -14,6 +14,9 @@ Always in Bulgarian, and briefly.
   is no `ios/` or `android/` project in the repository yet.
 - The AI tab calls Groq **from the browser with the user's own key**; the key
   is part of the user's synced state. There is no server-side AI key.
+  Nothing goes there before the reader agrees once per device (`aiConsentKey`).
+- Visits and feedback: the owner's own script, loaded in `index.html` and the
+  legal pages; `window.mc.feedback` sends the form. No cookies, no storage.
 
 ## Structure
 
@@ -21,7 +24,12 @@ Always in Bulgarian, and briefly.
   data model: repairing stored/imported state and the compatibility score.
   `src/lib/localStore.js` — the copy in this browser.
   `src/lib/sync.js` — deadlines and state comparison. `src/ErrorBoundary.jsx`.
-- `api/data.js` — the only route: `GET`/`PUT /api/data`, Clerk session required.
+  `src/components/` — first-screen text, footer, feedback form, account deletion.
+- `public/privacy.html`, `terms.html`, `delete-account.html` — plain pages, served
+  without `.html` (`cleanUrls`). They link to `/?feedback`, which opens the form;
+  `/?register` opens sign-up.
+- `api/data.js` — the only route: `GET`/`PUT`/`DELETE /api/data`, Clerk session
+  required. `DELETE` removes the row and then the Clerk user.
   `api/_lib/guard.js` — body validation, size caps, allowed token origins, rate
   brake. A name starting with `_` under `api/` is not a route.
 - `migrations/` — numbered SQL, run by hand, never from the build.
@@ -72,6 +80,10 @@ free option; if there is none, say so plainly instead of suggesting a purchase.
   another phone.
 - **Nothing waits on Clerk or the network without a deadline** (`withDeadline`,
   `fetchWithDeadline`): a sync that never settles never shows "error" either.
+- **Whoever changes what leaves the device changes `public/privacy.html` in the
+  same commit.** The page says what the AI, the statistics and the form send.
+- **The first screen exists twice**, in `index.html` and in `Intro.jsx`;
+  `publicPages.test.js` fails when they differ.
 - **Errors leave the server as `internal_error` and nothing else**; the detail
   goes to the function log.
 - **The session token must be issued to this site** (`authorizedParties` = the

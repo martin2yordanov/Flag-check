@@ -3,11 +3,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const verifyToken = vi.fn()
+const deleteUser = vi.fn()
 const queries = []
 let nextRows = []
 let failWith = null
 
-vi.mock('@clerk/backend', () => ({ verifyToken: (...a) => verifyToken(...a) }))
+vi.mock('@clerk/backend', () => ({
+  verifyToken: (...a) => verifyToken(...a),
+  createClerkClient: () => ({ users: { deleteUser: (...a) => deleteUser(...a) } }),
+}))
 vi.mock('@neondatabase/serverless', () => ({
   neon: () => async (strings, ...values) => {
     if (failWith) throw failWith
@@ -36,6 +40,7 @@ const state = (name = 'A') => ({ profiles: [{ id: 'p1', name }] })
 
 beforeEach(() => {
   verifyToken.mockReset()
+  deleteUser.mockReset()
   queries.length = 0
   nextRows = []
   failWith = null
@@ -63,8 +68,9 @@ describe('/api/data: who gets in', () => {
   })
 
   it('refuses other methods and is never cached', async () => {
-    const res = await call({ method: 'DELETE', headers: { authorization: 'Bearer t' } })
+    const res = await call({ method: 'PATCH', headers: { authorization: 'Bearer t' } })
     expect(res.statusCode).toBe(405)
+    expect(res.headers.allow).toBe('GET, PUT, DELETE')
     expect(res.headers['cache-control']).toBe('no-store')
     expect(queries).toHaveLength(0)
   })
@@ -124,6 +130,47 @@ describe('/api/data: whose row', () => {
     expect(queries).toHaveLength(0)
     const broken = await call({ method: 'PUT', headers: { authorization: 'Bearer t' }, body: '{not json' })
     expect(broken.statusCode).toBe(400)
+  })
+})
+
+describe('/api/data: deleting the account', () => {
+  const del = (extra = {}) => call({ method: 'DELETE', headers: { authorization: 'Bearer t' }, ...extra })
+
+  it('needs a session', async () => {
+    const res = await call({ method: 'DELETE' })
+    expect(res.statusCode).toBe(401)
+    expect(queries).toHaveLength(0)
+    expect(deleteUser).not.toHaveBeenCalled()
+  })
+
+  it('deletes the row and the user of the token, whoever the body names', async () => {
+    asUser('user_a')
+    const res = await del({ body: { userId: 'user_b' } })
+    expect(res.statusCode).toBe(200)
+    expect(queries).toHaveLength(1)
+    expect(queries[0].text).toMatch(/^DELETE FROM user_data WHERE user_id = \?$/)
+    expect(queries[0].values).toEqual(['user_a'])
+    expect(deleteUser.mock.calls).toEqual([['user_a']])
+  })
+
+  it('keeps the sign-in account when the data could not be deleted', async () => {
+    asUser('user_a')
+    failWith = new Error('down')
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const res = await del()
+    spy.mockRestore()
+    expect(res.statusCode).toBe(500)
+    expect(deleteUser).not.toHaveBeenCalled()
+  })
+
+  it('says so when the sign-in account was not deleted, and forgives one already gone', async () => {
+    asUser('user_a')
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    deleteUser.mockRejectedValueOnce(Object.assign(new Error('busy'), { status: 429 }))
+    expect((await del()).statusCode).toBe(500)
+    spy.mockRestore()
+    deleteUser.mockRejectedValueOnce(Object.assign(new Error('not found'), { status: 404 }))
+    expect((await del()).statusCode).toBe(200)
   })
 })
 

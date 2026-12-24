@@ -27,6 +27,20 @@ export function loadLocal(userId, getStorage = () => localStorage) {
   return defaultState()
 }
 
+// After the account is deleted: this browser forgets it too.
+export function clearLocal(userId, getStorage = () => localStorage) {
+  try {
+    const storage = getStorage()
+    storage.removeItem(storageKey(userId))
+    storage.removeItem(LEGACY_STORAGE_KEY)
+    storage.removeItem(aiConsentKey(userId))
+  } catch {}
+}
+
+// The „yes“ to sending a profile to the outside AI. Kept in this browser and per
+// account, not in the synced state: another device asks again.
+export const aiConsentKey = (userId) => `flag-check-ai-consent:${userId}`
+
 export function saveLocal(userId, state, getStorage = () => localStorage) {
   try {
     const storage = getStorage()

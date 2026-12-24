@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef, Fragment } from 'react'
-import { Show, SignIn, UserButton, useAuth, useUser } from '@clerk/react'
+import { Show, SignIn, SignUp, UserButton, useAuth, useClerk, useUser } from '@clerk/react'
 import {
   DndContext,
   PointerSensor,
@@ -56,8 +56,11 @@ import {
   backupOf,
   restoreBackup,
 } from './lib/model.js'
-import { loadLocal, saveLocal } from './lib/localStore.js'
+import { aiConsentKey, clearLocal, loadLocal, saveLocal } from './lib/localStore.js'
 import { withDeadline, fetchWithDeadline, sameData, TOKEN_DEADLINE_MS } from './lib/sync.js'
+import Intro from './components/Intro.jsx'
+import SiteFooter from './components/SiteFooter.jsx'
+import DeleteAccount from './components/DeleteAccount.jsx'
 import './App.css'
 
 // Injected by vite.config.js at build time; bumps on every push (git commit count).
@@ -204,14 +207,14 @@ export default function App() {
 }
 
 function SignInScreen() {
+  const query = new URLSearchParams(window.location.search)
   return (
-    <div className="auth-screen">
-      <div className="auth-header">
-        <h1>Flag Check</h1>
-        <p>Влез или регистрирай се, за да синхронизираш профилите си между устройства.</p>
-      </div>
-      <SignIn routing="hash" signUpUrl="#/sign-up" />
-    </div>
+    <main className="auth-screen">
+      {query.has('deleted') && <p className="auth-notice" role="status">Акаунтът и данните ти са изтрити.</p>}
+      <Intro />
+      {query.has('register') ? <SignUp routing="hash" /> : <SignIn routing="hash" />}
+      <SiteFooter />
+    </main>
   )
 }
 
@@ -346,6 +349,12 @@ async function apiData(getToken, options = {}) {
   })
 }
 
+const AI_DEADLINE_MS = 60_000
+const AI_ERRORS = {
+  401: 'Groq не приема ключа. Провери го или направи нов в console.groq.com.',
+  429: 'Стигнат е лимитът на безплатния ключ. Опитай след малко.',
+}
+
 // What two copies of the state are compared on. The streak and the open profile
 // change just by opening the app, so they are not a reason to ask the user anything.
 const comparable = ({ streak, activeId, ...rest }) => rest
@@ -353,6 +362,7 @@ const comparable = ({ streak, activeId, ...rest }) => rest
 function FlagCheckApp() {
   const { userId, getToken, isLoaded: authLoaded } = useAuth()
   const { user } = useUser()
+  const { signOut } = useClerk()
   const [state, setState] = useState(() => loadLocal(userId))
   const [tab, setTab] = useState('flags')
   const [expanded, setExpanded] = useState({})
@@ -381,6 +391,7 @@ function FlagCheckApp() {
   const hydratedRef = useRef(false)
   const saveTimerRef = useRef(null)
   const serverUpdatedAtRef = useRef(null) // last updated_at we've successfully synced with the server
+  const deletedRef = useRef(false) // the account is being deleted: nothing may save it back
   const pullFailedRef = useRef(false) // the first load never reached the server: look before the first save
 
   // Initial pull from server on auth ready.
@@ -416,6 +427,7 @@ function FlagCheckApp() {
 
   // Persist locally + debounced PUT to server.
   useEffect(() => {
+    if (deletedRef.current) return
     saveLocal(userId, state)
     if (!hydratedRef.current || !userId) return
     // Don't auto-save over an unresolved conflict; wait for the user to choose.
@@ -807,8 +819,35 @@ function FlagCheckApp() {
     }
   }
 
-  const runInsight = async () => {
+  // Deletes the row and the sign-in account on the server, then this browser's copy.
+  const deleteAccount = async () => {
+    deletedRef.current = true
+    clearTimeout(saveTimerRef.current)
+    try {
+      const res = await apiData(getToken, { method: 'DELETE' })
+      if (!res.ok) throw new Error(`DELETE /api/data ${res.status}`)
+    } catch (e) {
+      console.warn('Account deletion failed.', e)
+      deletedRef.current = false
+      return false
+    }
+    clearLocal(userId)
+    // The session is already gone on the server; signing out only tidies this browser.
+    await withDeadline(signOut({ redirectUrl: '/?deleted' }), TOKEN_DEADLINE_MS, 'signOut').catch(() => {})
+    window.location.replace('/?deleted')
+    return true
+  }
+
+  const aiAllowed = () => { try { return localStorage.getItem(aiConsentKey(userId)) === 'yes' } catch { return false } }
+  const allowAi = () => {
+    try { localStorage.setItem(aiConsentKey(userId), 'yes') } catch {}
+    setModal(null)
+    runInsight({ allowed: true })
+  }
+
+  const runInsight = async ({ allowed = false } = {}) => {
     if (!state.apiKey) { setApiKey(); return }
+    if (!allowed && !aiAllowed()) { setModal({ type: 'aiConsent' }); return }
     setInsight({ loading: true, text: '', error: '' })
     const fmt = (i) => `${i.text} (rating ${i.rating}/5, weight ${i.weight})${i.note ? ' - ' + i.note : ''}`
     const greenAll = [...active.green, ...(active.musthaves || [])]
@@ -841,7 +880,7 @@ Output exactly this structure in Bulgarian:
 ПРИСЪДА: [продължи / внимавай / бягай - едно изречение обосновка]`
 
     try {
-      const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      const res = await fetchWithDeadline('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -853,16 +892,14 @@ Output exactly this structure in Bulgarian:
           temperature: 0.7,
           messages: [{ role: 'user', content: prompt }],
         }),
-      })
-      if (!res.ok) {
-        const errText = await res.text()
-        throw new Error(`API ${res.status}: ${errText.slice(0, 200)}`)
-      }
+      }, AI_DEADLINE_MS)
+      if (!res.ok) throw new Error(`Groq ${res.status}`, { cause: res.status })
       const data = await res.json()
       const text = data.choices?.[0]?.message?.content || 'Няма отговор'
       setInsight({ loading: false, text, error: '' })
     } catch (e) {
-      setInsight({ loading: false, text: '', error: e.message })
+      console.warn('AI analysis failed.', e)
+      setInsight({ loading: false, text: '', error: AI_ERRORS[e?.cause] || 'Анализът не се получи. Провери връзката и опитай отново.' })
     }
   }
 
@@ -915,7 +952,7 @@ Output exactly this structure in Bulgarian:
             Активирана пречка: {stats.triggeredDealbreakers.join(', ')}
             {stats.unmetMusthaves.length > 0 && ` · Непокрито задължително: ${stats.unmetMusthaves.join(', ')}`}
           </span>
-          <button className="banner-close" onClick={() => setBannerDismissed(true)}>×</button>
+          <button className="banner-close" aria-label="Затвори" onClick={() => setBannerDismissed(true)}>×</button>
         </div>
       )}
 
@@ -987,7 +1024,7 @@ Output exactly this structure in Bulgarian:
           ['compare', t('tabCompare'), GitCompare],
           ['insights', t('tabAI'), Brain],
         ].map(([tb, label, Icon]) => (
-          <button key={tb} data-tour={tb === 'table' ? 'tab-table' : tb === 'compare' ? 'tab-compare' : undefined} className={`tab ${tab === tb ? 'active' : ''}`} onClick={() => setTab(tb)}>
+          <button key={tb} data-tour={tb === 'table' ? 'tab-table' : tb === 'compare' ? 'tab-compare' : undefined} aria-label={label} aria-current={tab === tb ? 'page' : undefined} className={`tab ${tab === tb ? 'active' : ''}`} onClick={() => setTab(tb)}>
             <Icon size={14} className="tab-icon" />
             <span className="tab-label">{label}</span>
           </button>
@@ -1105,6 +1142,8 @@ Output exactly this structure in Bulgarian:
             {['🔥','😍','😐','😬','🚩'].map(m => (
               <button
                 key={m}
+                aria-label={`Настроение ${m}`}
+                aria-pressed={journalMood === m}
                 className={`mood-pill ${journalMood === m ? 'sel' : ''}`}
                 onClick={() => setJournalMood(journalMood === m ? '' : m)}
               >{m}</button>
@@ -1125,7 +1164,7 @@ Output exactly this structure in Bulgarian:
                 <div key={j.id} className="entry">
                   <div className="entry-head">
                     <span>{new Date(j.t).toLocaleString()} {j.mood || ''}</span>
-                    <button className="entry-del" onClick={() => deleteJournal(j.id)}>×</button>
+                    <button className="entry-del" aria-label="Изтрий записа" onClick={() => deleteJournal(j.id)}>×</button>
                   </div>
                   {j.text}
                 </div>
@@ -1177,10 +1216,10 @@ Output exactly this structure in Bulgarian:
           </div>
           <div className="modal-help">
             {state.apiKey
-              ? 'Изпраща текущия профил към Claude за анализ. Брутално директен изход.'
+              ? 'Изпраща текущия профил до Groq (САЩ), където езиков модел пише кратък и много директен анализ. Може да греши.'
               : 'Нужен е Groq API ключ (безплатен). Натисни „Добави API ключ“ горе вдясно. Вземи ключ от console.groq.com.'}
           </div>
-          <button className="insight-btn" onClick={runInsight} disabled={insight.loading}>
+          <button className="insight-btn" onClick={() => runInsight()} disabled={insight.loading}>
             {insight.loading ? 'Анализирам…' : '🧠 Стартирай анализ'}
           </button>
           {insight.error && <div className="insight-body" style={{ color: 'var(--red)' }}>{insight.error}</div>}
@@ -1190,13 +1229,18 @@ Output exactly this structure in Bulgarian:
 
       <footer className="footer">
         {active.green.length + active.red.length + (active.musthaves?.length || 0) + (active.dealbreakers?.length || 0)} флага · {state.profiles.length} {state.profiles.length === 1 ? 'профил' : 'профила'} · автозапазено · v{APP_VERSION}
+        <SiteFooter onDeleteAccount={() => setModal({ type: 'deleteAccount' })} />
       </footer>
 
       <PdfReport profile={active} stats={stats} verdict={verdict} />
 
       {tourOpen && <Tour steps={TOUR_STEPS} onClose={closeTour} />}
 
-      {modal && (
+      {modal?.type === 'deleteAccount' && (
+        <DeleteAccount onExport={exportJson} onDelete={deleteAccount} onClose={() => setModal(null)} />
+      )}
+
+      {modal && modal.type !== 'deleteAccount' && (
         <div className="modal-bg" onClick={() => setModal(null)}>
           <div className="modal" role="dialog" aria-modal="true" onClick={e => e.stopPropagation()}>
             {modal.type === 'newProfile' && (
@@ -1222,6 +1266,16 @@ Output exactly this structure in Bulgarian:
                   autoFocus
                   onKeyDown={e => { if (e.key === 'Enter') confirmModal() }}
                 />
+              </Fragment>
+            )}
+            {modal.type === 'aiConsent' && (
+              <Fragment>
+                <h3>Да изпратим ли профила до Groq?</h3>
+                <p className="modal-text">
+                  За анализа от този браузър заминават до Groq (САЩ): името на профила „{active.name}“, флаговете с оценките и бележките
+                  и последните 5 записа от дневника. Това са данни за друг човек, затова не пиши истинско име и неща, по които може да бъде познат.
+                </p>
+                <p className="modal-text">Ще запомним отговора на това устройство. <a href="/privacy">Поверителност</a></p>
               </Fragment>
             )}
             {modal.type === 'suggest' && (
@@ -1328,6 +1382,11 @@ Output exactly this structure in Bulgarian:
             <div className="modal-btns">
               {(modal.type === 'suggest' || modal.type === 'copyFrom' || modal.type === 'data' || modal.type === 'theme') ? (
                 <button className="modal-btn modal-btn-primary" onClick={() => setModal(null)}>Готово</button>
+              ) : modal.type === 'aiConsent' ? (
+                <Fragment>
+                  <button className="modal-btn modal-btn-cancel" onClick={() => setModal(null)}>Отказ</button>
+                  <button className="modal-btn modal-btn-primary" onClick={allowAi}>Съгласен съм, изпрати</button>
+                </Fragment>
               ) : (
                 <Fragment>
                   <button className="modal-btn modal-btn-cancel" onClick={() => setModal(null)}>Отказ</button>
@@ -2078,7 +2137,7 @@ function ColumnHeader({ id, col, sort, toggleSort }) {
       <span className="th-inner">
         <button className="col-grip" {...attributes} {...listeners} title="Влачи за разместване" aria-label="Размести колона"><GripVertical size={12} /></button>
         {col.sortKey ? (
-          <span className="th-sort" onClick={() => toggleSort(col.sortKey)}>{col.label}<ArrowUpDown size={11} className="sort-icon" /></span>
+          <button type="button" className="th-sort" aria-label={`Подреди по ${(col.label || 'цвят').toLowerCase()}`} onClick={() => toggleSort(col.sortKey)}>{col.label}<ArrowUpDown size={11} className="sort-icon" /></button>
         ) : (
           <span>{col.label}</span>
         )}

@@ -1,6 +1,6 @@
 # Security audit summary — Flag Check
 
-Date: 2026-12-20. Scope: the whole repository at this commit, the built bundle, and
+Date: 2026-12-20, updated 2026-12-24. Scope: the whole repository at this commit, the built bundle, and
 the public responses of the production site. No secrets were read.
 
 | # | Category | Result |
@@ -17,8 +17,8 @@ the public responses of the production site. No secrets were read.
 | 10 | CSP | **Added as Report-Only.** Not enforced until observed clean. |
 | 11 | SSRF | No server-side fetch of user-supplied URLs. |
 | 12 | Data storage | Neon, EU (Frankfurt); function region `fra1`. One JSONB row per user. |
-| 13 | Third parties | Clerk (sign-in), Neon (storage), Groq (called from the browser with the user's own key). |
+| 13 | Third parties | Clerk (sign-in), Neon (storage), Groq (called from the browser with the user's own key, after consent), the owner's own visit counter (no cookies). |
 | 14 | Client storage | State in localStorage, including the user's own Groq key; the key is also synced to the server — open, owner's decision. |
-| 15 | Privacy / legal | No privacy policy, no account deletion — open, needs the owner. |
+| 15 | Privacy / legal | Privacy, terms and account-deletion pages; deletion removes the row, then the sign-in account, for the verified user only (tests). The controller's name and contact are open, owner. |
 | 16 | Logging / monitoring | Errors go to the function log only; no error tracking — open. |
 | 17 | Dependencies | `npm audit --omit=dev`: see README checks; 2 dev-only findings (vite/esbuild) need a major upgrade. |

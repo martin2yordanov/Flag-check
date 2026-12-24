@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LEGACY_STORAGE_KEY, loadLocal, saveLocal, storageKey } from '../lib/localStore.js'
+import { LEGACY_STORAGE_KEY, aiConsentKey, clearLocal, loadLocal, saveLocal, storageKey } from '../lib/localStore.js'
 
 function fakeStorage(init = {}, { full = false } = {}) {
   const m = new Map(Object.entries(init))
@@ -26,6 +26,15 @@ describe('local copy', () => {
     saveLocal('user_a', loadLocal('user_a', () => s), () => s)
     expect(s.getItem(storageKey('user_a'))).toBeNull()
     expect(s.getItem(LEGACY_STORAGE_KEY)).toBe(legacy)
+  })
+
+  it('forgets one account and leaves the other alone', () => {
+    const s = fakeStorage({
+      [storageKey('user_a')]: '{}', [aiConsentKey('user_a')]: 'yes', [LEGACY_STORAGE_KEY]: legacy, [storageKey('user_b')]: '{}',
+    })
+    clearLocal('user_a', () => s)
+    for (const k of [storageKey('user_a'), aiConsentKey('user_a'), LEGACY_STORAGE_KEY]) expect(s.getItem(k)).toBeNull()
+    expect(s.getItem(storageKey('user_b'))).toBe('{}')
   })
 
   it('starts empty instead of throwing when the browser blocks storage', () => {
