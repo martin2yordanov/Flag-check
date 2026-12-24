@@ -29,7 +29,9 @@ Always in Bulgarian, and briefly.
   without `.html` (`cleanUrls`). They link to `/?feedback`, which opens the form;
   `/?register` opens sign-up.
 - `api/data.js` — the only route: `GET`/`PUT`/`DELETE /api/data`, Clerk session
-  required. `DELETE` removes the row and then the Clerk user.
+  required. `DELETE` removes the row and then the Clerk user. Clerk's own delete
+  button is hidden, since it would leave the row; so would deleting a user from
+  Clerk's dashboard.
   `api/_lib/guard.js` — body validation, size caps, allowed token origins, rate
   brake. A name starting with `_` under `api/` is not a route.
 - `migrations/` — numbered SQL, run by hand, never from the build.

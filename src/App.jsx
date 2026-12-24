@@ -349,6 +349,10 @@ async function apiData(getToken, options = {}) {
   })
 }
 
+// Clerk's own profile window has a delete button that knows nothing of our database
+// and would leave the row behind. Deletion is in the footer (`deleteAccount`).
+const PROFILE_PROPS = { appearance: { elements: { profileSection__danger: { display: 'none' } } } }
+
 const AI_DEADLINE_MS = 60_000
 const AI_ERRORS = {
   401: 'Groq не приема ключа. Провери го или направи нов в console.groq.com.',
@@ -928,7 +932,7 @@ Output exactly this structure in Bulgarian:
           <button className="btn-ghost" onClick={() => setModal({ type: 'data' })} title="Архив (JSON)" aria-label="Архив (JSON)"><Database size={16} /></button>
           <input ref={importInputRef} type="file" accept="application/json,.json" onChange={importJson} style={{ display: 'none' }} aria-label="Импорт на архив (JSON)" tabIndex={-1} />
           <button className="btn-ghost" onClick={snapshot} title="Запис на текущ резултат" aria-label="Запис"><Save size={16} /></button>
-          <UserButton afterSignOutUrl="/" />
+          <UserButton afterSignOutUrl="/" userProfileProps={PROFILE_PROPS} />
         </div>
       </header>
 
