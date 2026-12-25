@@ -27,7 +27,9 @@ npm run dev
 
 Data: one row per signed-in user in Neon Postgres (through `/api/data`), with a copy in localStorage.
 The optional Groq API key for the AI tab is the user's own; it is kept with their data and used for
-requests made straight from the browser to api.groq.com.
+requests made straight from the browser to api.groq.com, after the user agrees.
+
+Public pages: `/privacy`, `/terms`, `/delete-account`.
 
 ## Checks
 
@@ -40,7 +42,7 @@ npm run check      # lint + unit tests + build
 ```bash
 curl -s -o /dev/null -w "%{http_code}\n" https://flag-check-five.vercel.app/            # 200
 curl -s -o /dev/null -w "%{http_code}\n" https://flag-check-five.vercel.app/api/data    # 401 (not 500/503)
-curl -s -o /dev/null -w "%{http_code}\n" -X DELETE https://flag-check-five.vercel.app/api/data  # 405
+curl -s -o /dev/null -w "%{http_code}\n" -X DELETE https://flag-check-five.vercel.app/api/data  # 401
 curl -sI https://flag-check-five.vercel.app/ | grep -i x-frame-options                   # DENY
 ```
 

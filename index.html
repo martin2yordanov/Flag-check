@@ -2,7 +2,7 @@
 <html lang="bg">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -28,14 +28,32 @@
     <meta name="twitter:title" content="Flag Check — зелени и червени флагове" />
     <meta name="twitter:description" content="Оцени зелените и червените флагове и виж съвместимостта." />
     <meta name="twitter:image" content="https://flag-check-five.vercel.app/og.png" />
-    <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Flag Check","url":"https://flag-check-five.vercel.app/","description":"Списък със зелени и червени флагове с оценка на съвместимостта.","applicationCategory":"LifestyleApplication","operatingSystem":"Any","inLanguage":["bg","en","es"]}</script>
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Flag Check","url":"https://flag-check-five.vercel.app/","description":"Списък със зелени и червени флагове с оценка на съвместимостта.","applicationCategory":"LifestyleApplication","operatingSystem":"Any","inLanguage":["bg","en","es"],"offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"}}</script>
+    <script defer src="https://mission-control-mocha-zeta.vercel.app/t.js" data-app="flag-check"></script>
   </head>
   <body>
-    <div id="root"></div>
-    <noscript>
-      <h1>Flag Check</h1>
-      <p>Списък със зелени и червени флагове с оценка на съвместимостта. За да работи, приложението има нужда от JavaScript.</p>
-    </noscript>
+    <!-- Shown until the script runs, and to readers that run none. React replaces it.
+         Keep the text the same as src/components/Intro.jsx. -->
+    <div id="root">
+      <main class="auth-screen">
+        <div class="auth-header">
+          <h1>Flag Check</h1>
+          <p>Подреди мислите си за човека срещу теб: оценяваш зелените и червените флагове и виждаш колко си пасвате.</p>
+          <ul>
+            <li>Готови и твои флагове, с оценка и тежест</li>
+            <li>Дневник след всяка среща и история на резултата</li>
+            <li>Сравнение на двама души един до друг</li>
+            <li>Безплатно и без реклами</li>
+          </ul>
+        </div>
+        <nav class="site-links" aria-label="За приложението">
+          <a href="/privacy">Поверителност</a>
+          <a href="/terms">Условия</a>
+          <a href="/delete-account">Изтриване на акаунт</a>
+        </nav>
+      </main>
+    </div>
+    <noscript>Flag Check има нужда от JavaScript, за да работи.</noscript>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

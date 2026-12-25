@@ -1,10 +1,10 @@
-// Vercel serverless function: GET/PUT user state, scoped by Clerk user.
+// Vercel serverless function: GET/PUT user state and DELETE the account, scoped by Clerk user.
 // Auth: Bearer <Clerk session token>. Storage: Neon Postgres (one row per user).
 //
 // The only id this file ever uses in a query is the `sub` of a verified session
 // token. Nothing in the request body or the URL can name another user's row.
 
-import { verifyToken } from '@clerk/backend'
+import { createClerkClient, verifyToken } from '@clerk/backend'
 import { neon } from '@neondatabase/serverless'
 import { authorizedParties, createRateLimiter, readJsonBody, validatePut } from './_lib/guard.js'
 
@@ -33,13 +33,25 @@ async function authUserId(req) {
   }
 }
 
+// The stored row goes first. If the sign-in service then refuses, the person still has
+// an account and can press the button again; the other way round, the row would be
+// left with nobody able to ask for it.
+async function deleteAccount(sql, userId) {
+  await sql`DELETE FROM user_data WHERE user_id = ${userId}`
+  try {
+    await createClerkClient({ secretKey: process.env.CLERK_SECRET_KEY }).users.deleteUser(userId)
+  } catch (e) {
+    if (e?.status !== 404) throw e // 404: an earlier attempt already deleted the user
+  }
+}
+
 export default async function handler(req, res) {
   // No CORS headers on purpose: this is only called by the SPA on the same origin,
   // and without them a browser will not let another site read the answer.
   res.setHeader('Cache-Control', 'no-store')
 
-  if (req.method !== 'GET' && req.method !== 'PUT') {
-    res.setHeader('Allow', 'GET, PUT')
+  if (!['GET', 'PUT', 'DELETE'].includes(req.method)) {
+    res.setHeader('Allow', 'GET, PUT, DELETE')
     res.status(405).json({ error: 'method not allowed' })
     return
   }
@@ -72,6 +84,12 @@ export default async function handler(req, res) {
         return
       }
       res.status(200).json({ data: rows[0].data, updated_at: rows[0].updated_at })
+      return
+    }
+
+    if (req.method === 'DELETE') {
+      await deleteAccount(sql, userId)
+      res.status(200).json({ ok: true })
       return
     }
 

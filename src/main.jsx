@@ -9,7 +9,8 @@ import './index.css'
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <ErrorBoundary>
-      <ClerkProvider localization={bgBG} afterSignOutUrl="/">
+      {/* Without these two Clerk's own „Регистрация“ link leaves for a page on Clerk's domain. */}
+      <ClerkProvider localization={bgBG} afterSignOutUrl="/" signInUrl="/" signUpUrl="/?register">
         <App />
       </ClerkProvider>
     </ErrorBoundary>
