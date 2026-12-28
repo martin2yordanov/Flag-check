@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <title>Offline · Flag Check</title>
+    <!-- One file with nothing to fetch: it is drawn when nothing can be fetched.
+         Shown by the app when the site cannot be reached. -->
+    <style>
+      :root { color-scheme: light dark; }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        min-height: 100dvh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
+        text-align: center;
+        font: 1rem/1.5 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
+        background: #f4f5fa;
+        color: #20223a;
+      }
+      main { max-width: 20rem; }
+      img { width: 88px; height: 88px; border-radius: 22.4%; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); }
+      h1 { margin: 24px 0 8px; font-size: 1.375rem; line-height: 1.3; }
+      p { margin: 0 0 24px; color: #5f6380; }
+      button {
+        min-height: 48px;
+        padding: 12px 28px;
+        border: 0;
+        border-radius: 14px;
+        font: inherit;
+        font-weight: 600;
+        background: #5a5fe8;
+        color: #fff;
+        cursor: pointer;
+      }
+      button:disabled { opacity: 0.6; }
+      @media (prefers-color-scheme: dark) {
+        body { background: #07070d; color: #eceef8; }
+        p { color: #9ba0c4; }
+        button { background: #7b7bff; color: #07070d; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img alt="" src="data:image/webp;base64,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" />
+      <h1 id="title">You’re offline</h1>
+      <p id="text">Flag Check needs an internet connection. It will open by itself once you are back online.</p>
+      <button id="retry" type="button">Try again</button>
+    </main>
+    <script>
+      (function () {
+        var SITE = "https://flag-check-five.vercel.app/";
+        var COPY = {
+          bg: ["Няма интернет", "За Flag Check е нужна връзка с интернет. Ще се отвори само, щом се свържеш отново.", "Опитай пак"],
+        };
+        var lang = (navigator.language || "").slice(0, 2);
+        var button = document.getElementById("retry");
+        var copy = COPY[lang];
+        if (copy) {
+          document.documentElement.lang = lang;
+          document.getElementById("title").textContent = copy[0];
+          document.getElementById("text").textContent = copy[1];
+          button.textContent = copy[2];
+        }
+
+        function open() {
+          // Inside the app this file is served from the phone, so reloading it
+          // would only show it again.
+          if (location.hostname === "localhost" && !location.port) location.replace(SITE);
+          else location.reload();
+        }
+        button.addEventListener("click", function () {
+          button.disabled = true;
+          setTimeout(function () {
+            button.disabled = false;
+            if (navigator.onLine !== false) open();
+          }, 700);
+        });
+        window.addEventListener("online", open);
+      })();
+    </script>
+  </body>
+</html>

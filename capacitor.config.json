@@ -4,7 +4,8 @@
   "webDir": "dist",
   "server": {
     "url": "https://flag-check-five.vercel.app",
-    "cleartext": false
+    "cleartext": false,
+    "errorPath": "offline.html"
   },
   "ios": {
     "contentInset": "always"

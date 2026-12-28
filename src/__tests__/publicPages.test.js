@@ -18,6 +18,14 @@ describe('public pages', () => {
     }
   })
 
+  it('has an offline page that needs nothing from the network, and the app opens it', () => {
+    const app = JSON.parse(read('capacitor.config.json'))
+    expect(app.server.errorPath).toBe('offline.html')
+    const page = read('public/offline.html')
+    expect(page).toContain(`var SITE = "${app.server.url}/"`)
+    expect(page).not.toMatch(/(?:src|href)="(?!data:)/)
+  })
+
   it('loads nothing from an address the policy does not list', () => {
     const pages = [index, ...readdirSync('public').filter(f => f.endsWith('.html')).map(f => read(`public/${f}`))]
     for (const host of pages.flatMap(hosts)) expect(csp).toContain(host)
@@ -31,7 +39,8 @@ describe('public pages', () => {
     expect(assets.map(r => [routes.indexOf(r) < files, r.status, r.headers['Cache-Control']])).toEqual([
       [true, undefined, 'public, max-age=31536000, immutable'], [false, 404, 'no-store'],
     ])
-    for (const f of readdirSync('public').filter(f => f.endsWith('.html'))) expect(new RegExp(routes[files + 1].src).test(`/${f.slice(0, -5)}`)).toBe(true)
+    // offline.html is opened by the app from the phone, never by address.
+    for (const f of readdirSync('public').filter(f => f.endsWith('.html') && f !== 'offline.html')) expect(new RegExp(routes[files + 1].src).test(`/${f.slice(0, -5)}`)).toBe(true)
   })
 
   it('says in the policy what the code sends out', () => {
