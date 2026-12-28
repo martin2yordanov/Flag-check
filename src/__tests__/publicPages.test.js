@@ -3,7 +3,8 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs'
 
 const read = f => readFileSync(f, 'utf8')
 const index = read('index.html')
-const csp = JSON.parse(read('vercel.json')).headers[0].headers.find(h => h.key.startsWith('Content-Security-Policy')).value
+const { routes } = JSON.parse(read('vercel.json'))
+const csp = Object.entries(routes[0].headers).find(([k]) => k.startsWith('Content-Security-Policy'))[1]
 const hosts = html => [...html.matchAll(/(?:src|href)="(https:\/\/[^/"]+)[^"]*"[^>]*>/g)]
   .filter(m => /<(script|link)[^>]*$/.test(html.slice(0, m.index + 1)) && !/rel="canonical"/.test(html.slice(html.lastIndexOf('<', m.index), m.index)))
   .map(m => m[1])
@@ -23,9 +24,19 @@ describe('public pages', () => {
     expect(read('src/index.css') + read('src/App.css')).not.toMatch(/@import|https:\/\//)
   })
 
+  it('may send its error reports, and keeps files with a hash but never a missing one', () => {
+    expect(csp).toContain(new URL(read('src/lib/reportError.js').match(/url: '([^']+)'/)[1]).origin)
+    const files = routes.findIndex(r => r.handle === 'filesystem')
+    const assets = routes.filter(r => r.src?.startsWith('^/assets/'))
+    expect(assets.map(r => [routes.indexOf(r) < files, r.status, r.headers['Cache-Control']])).toEqual([
+      [true, undefined, 'public, max-age=31536000, immutable'], [false, 404, 'no-store'],
+    ])
+    for (const f of readdirSync('public').filter(f => f.endsWith('.html'))) expect(new RegExp(routes[files + 1].src).test(`/${f.slice(0, -5)}`)).toBe(true)
+  })
+
   it('says in the policy what the code sends out', () => {
     const policy = read('public/privacy.html')
-    for (const word of ['Groq', 'последните 5 записа', 'статистика', 'Google', 'Франкфурт']) expect(policy.toLowerCase()).toContain(word.toLowerCase())
+    for (const word of ['Groq', 'последните 5 записа', 'грешки', 'Google', 'Франкфурт']) expect(policy.toLowerCase()).toContain(word.toLowerCase())
   })
 
   it('names the AI service that is really called', () => {

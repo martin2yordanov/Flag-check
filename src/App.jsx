@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef, Fragment } from 'react'
-import { Show, SignIn, SignUp, UserButton, useAuth, useClerk, useUser } from '@clerk/react'
+import { UserButton, useAuth, useClerk, useUser } from '@clerk/react'
 import {
   DndContext,
   PointerSensor,
@@ -58,7 +58,6 @@ import {
 } from './lib/model.js'
 import { aiConsentKey, clearLocal, loadLocal, saveLocal } from './lib/localStore.js'
 import { withDeadline, fetchWithDeadline, sameData, TOKEN_DEADLINE_MS } from './lib/sync.js'
-import Intro from './components/Intro.jsx'
 import SiteFooter from './components/SiteFooter.jsx'
 import DeleteAccount from './components/DeleteAccount.jsx'
 import './App.css'
@@ -192,31 +191,6 @@ const loadColOrder = () => {
   return TABLE_COL_IDS
 }
 const saveColOrder = (o) => { try { localStorage.setItem(COL_ORDER_KEY, JSON.stringify(o)) } catch {} }
-
-export default function App() {
-  return (
-    <Fragment>
-      <Show when="signed-out">
-        <SignInScreen />
-      </Show>
-      <Show when="signed-in">
-        <FlagCheckApp />
-      </Show>
-    </Fragment>
-  )
-}
-
-function SignInScreen() {
-  const query = new URLSearchParams(window.location.search)
-  return (
-    <main className="auth-screen">
-      {query.has('deleted') && <p className="auth-notice" role="status">Акаунтът и данните ти са изтрити.</p>}
-      <Intro />
-      {query.has('register') ? <SignUp routing="hash" /> : <SignIn routing="hash" />}
-      <SiteFooter />
-    </main>
-  )
-}
 
 function Onboarding({ onChoose, t }) {
   return (
@@ -363,7 +337,7 @@ const AI_ERRORS = {
 // change just by opening the app, so they are not a reason to ask the user anything.
 const comparable = ({ streak, activeId, ...rest }) => rest
 
-function FlagCheckApp() {
+export default function FlagCheckApp() {
   const { userId, getToken, isLoaded: authLoaded } = useAuth()
   const { user } = useUser()
   const { signOut } = useClerk()
