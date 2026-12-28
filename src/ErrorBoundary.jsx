@@ -1,4 +1,5 @@
 import { Component } from 'react'
+import { reportError } from './lib/reportError.js'
 
 // Without this, anything thrown while drawing a screen — or a code chunk that
 // would not load after a new deploy or on a lost connection — unmounts the whole
@@ -15,6 +16,7 @@ export default class ErrorBoundary extends Component {
   }
 
   componentDidCatch(error, info) {
+    reportError(error)
     console.error('Flag Check crashed while rendering:', error, info?.componentStack)
   }
 
