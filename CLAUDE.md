@@ -11,7 +11,10 @@ Always in Bulgarian, and briefly.
 - Sign-in: Clerk (`@clerk/react`). Storage: Neon Postgres, one JSONB row per
   user (`user_data`), reached only through `api/data.js`.
 - Capacitor config exists (`capacitor.config.json`, remote `server.url`); there
-  is no `ios/` or `android/` project in the repository yet.
+  is no `ios/` or `android/` project in the repository yet. Its `errorPath` is
+  `public/offline.html`, shown when the site cannot be reached. On iOS Capacitor
+  also loads `errorPath` for navigations that were only cancelled: copy
+  `AppViewController` from Gift-List's `SceneDelegate.swift` when `ios/` is added.
 - The AI tab calls Groq **from the browser with the user's own key**; the key
   is part of the user's synced state. There is no server-side AI key.
   Nothing goes there before the reader agrees once per device (`aiConsentKey`).
