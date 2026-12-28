@@ -755,11 +755,13 @@
   gap: 20px;
 }
 /* Clerk's form arrives last. Its room is kept from the start, or the page jumps. */
-.auth-form { min-height: 546px; display: flex; flex-direction: column; align-items: center; }
+.auth-form { width: 100%; min-height: 546px; display: flex; flex-direction: column; align-items: center; }
 .auth-wait {
   width: 32px; height: 32px; margin-top: 64px; border-radius: 50%;
   border: 3px solid var(--border, #333); border-top-color: var(--accent); animation: spin .8s linear infinite;
 }
+.auth-late { margin-top: 48px; text-align: center; color: var(--muted); display: grid; gap: 16px; justify-items: center; }
+.auth-retry { min-height: 44px; padding: 10px 22px; border: 0; border-radius: 10px; background: #00c875; color: #07070d; font-weight: 700; font-size: 15px; cursor: pointer; }
 .auth-header {
   text-align: center;
   max-width: 420px;

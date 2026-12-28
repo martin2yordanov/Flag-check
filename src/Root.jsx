@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { ClerkLoading, Show, SignIn, SignUp } from '@clerk/react'
 import Intro from './components/Intro.jsx'
+import SignInWait from './components/SignInWait.jsx'
 import SiteFooter from './components/SiteFooter.jsx'
 import './App.css'
 
@@ -12,7 +13,7 @@ try {
   if (Object.keys(localStorage).some(k => k.startsWith('flag-check'))) load().catch(() => {})
 } catch { /* storage is off */ }
 
-const wait = <div className="auth-wait" />
+const wait = <SignInWait />
 
 /** The same page index.html shows, with the form's room kept, so nothing blinks or jumps. */
 function Front({ children }) {
