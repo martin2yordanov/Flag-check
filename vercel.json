@@ -1,4 +1,9 @@
 {
+  "git": {
+    "deploymentEnabled": {
+      "dependabot/**": false
+    }
+  },
   "regions": [
     "fra1"
   ],
